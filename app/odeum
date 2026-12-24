@@ -1,0 +1,28 @@
+#!/bin/sh
+# Open Odeum in its own window. Starts the local server if it is not running,
+# and stops it again when the window closes (if this script started it).
+DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+URL=http://localhost:8765/
+STARTED=
+if ! python3 -c "import urllib.request;urllib.request.urlopen('$URL',timeout=1)" 2>/dev/null; then
+  python3 "$DIR/start.py" --no-browser &
+  STARTED=$!
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    python3 -c "import urllib.request;urllib.request.urlopen('$URL',timeout=1)" 2>/dev/null && break
+    sleep 0.3
+  done
+fi
+PROFILE="${XDG_DATA_HOME:-$HOME/.local/share}/odeum/window"
+OPENED=
+for b in google-chrome chromium chromium-browser brave-browser microsoft-edge; do
+  if command -v "$b" >/dev/null; then
+    OPENED=1
+    "$b" --app="$URL" --user-data-dir="$PROFILE" --class=Odeum --no-first-run \
+         --autoplay-policy=no-user-gesture-required --start-maximized
+    break
+  fi
+done
+if [ -z "$OPENED" ]; then
+  xdg-open "$URL"; [ -n "$STARTED" ] && wait "$STARTED"
+fi
+[ -n "$STARTED" ] && kill "$STARTED" 2>/dev/null
