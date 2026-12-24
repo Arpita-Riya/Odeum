@@ -1,28 +1,44 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin"><title>Odeum</title>
 <style>
-body{font:15px system-ui,sans-serif;background:#14161a;color:#e8e8e8;margin:0 auto;max-width:980px;padding:0 14px 60px}
-header{position:sticky;top:0;background:#14161a;padding:10px 0;z-index:2;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-button,select,input,textarea{font:inherit;background:#262a31;color:inherit;border:1px solid #444;border-radius:6px;padding:6px 10px}
-button{cursor:pointer}#go{background:#1f7a43;font-weight:700;padding:10px 28px}#stop{background:#8a2b2b}
-.cue{display:grid;grid-template-columns:220px 1fr;gap:12px;background:#1d2026;border:2px solid #2a2e36;border-radius:10px;padding:10px;margin:8px 0}
-.cue.next{border-color:#d9a520}.cue.on{border-color:#2ecc71}
-.media{width:220px;height:200px;display:flex;align-items:center;justify-content:center;text-align:center;color:#999}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
-input[type=number]{width:62px}input[type=range]{padding:0;width:200px}.name{width:min(100%,420px)}.note{width:min(100%,420px)}.time{font-variant-numeric:tabular-nums;color:#d9a520}
-.on-btn{background:#d9a520;color:#000}body.show .edit,body.show #adder{display:none}
-@media(max-width:640px){.cue{grid-template-columns:1fr}}
+*{box-sizing:border-box}
+body{font:15px system-ui,sans-serif;background:#14161a;color:#e8e8e8;margin:0;padding:0 14px 40px}
+header{position:sticky;top:0;background:#14161a;padding:10px 0;z-index:5;display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-bottom:1px solid #2a2e36}
+button,select,input,textarea,summary{font:inherit;background:#262a31;color:inherit;border:1px solid #444;border-radius:6px;padding:6px 10px}
+button{cursor:pointer}button:hover{background:#30353e}#go{background:#1f7a43;font-weight:700;padding:10px 28px}#stop{background:#8a2b2b}#panic{background:#5a1313}
+#layout{display:grid;grid-template-columns:1fr 400px;gap:16px;align-items:start;margin-top:12px}
+body.nopanel #layout,body.show #layout{grid-template-columns:1fr}body.nopanel #adder,body.show #adder,body.show #panel{display:none}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;align-items:start}
+.cue{display:flex;flex-direction:column;gap:8px;background:#1d2026;border:3px solid #2a2e36;border-radius:12px;padding:12px}
+.cue.next{border-color:#d9a520}.cue.on{border-color:#2ecc71}.cue.fading{border-color:#8a6a2b}
+.top{display:flex;gap:8px;align-items:center}.num{background:#d9a520;color:#000;font-weight:700;border-radius:6px;min-width:26px;text-align:center;padding:4px 0}
+.cue .name{flex:1;min-width:0;font-weight:600;font-size:16px}.cue .note{width:100%}
+.big{font-size:20px;font-weight:700;padding:14px;background:#1f7a43;border-color:#2ecc71;width:100%}
+.cue.on .big{background:#8a2b2b;border-color:#c0392b}.cue.fading .big{background:#4a3d1c;border-color:#8a6a2b}
+.lvlbox{height:6px;background:#2a2e36;border-radius:3px;overflow:hidden}.lvl{height:100%;background:#2ecc71}
+.media{display:flex;align-items:center;justify-content:center;text-align:center;color:#999;min-height:24px;overflow:hidden;word-break:break-all}
+.cue.yt .media{height:200px;min-height:200px}.cue.yt iframe{width:100%;height:200px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0}
+input[type=number]{width:62px}input[type=range]{padding:0;flex:1;min-width:80px;max-width:240px}.time{font-variant-numeric:tabular-nums;color:#d9a520;min-height:1.3em}
+details.edit{border-top:1px solid #2a2e36;padding-top:6px}summary{cursor:pointer;display:inline-block}
+.on-btn{background:#d9a520;color:#000}body.show .edit{display:none}
+#adder{position:sticky;top:64px;max-height:calc(100vh - 80px);overflow:auto;background:#1a1d22;border:1px solid #2a2e36;border-radius:12px;padding:0 14px 14px}
+#libList .row{border-bottom:1px solid #262a31;margin:0;padding:4px 0}#creditBox{width:100%}
+@media(max-width:900px){#layout{grid-template-columns:1fr}#adder{position:static;max-height:none}}
 </style></head><body>
-<header><button id="go">GO (Space)</button><button id="stop">Fade all out (Esc)</button><button id="pause">Pause (P)</button><button id="duck">Duck (D)</button><button id="panic">Panic stop (Shift+Esc)</button><label><input type="checkbox" id="show"> Show mode</label>
+<header><button id="go">GO (Space)</button><button id="stop">Fade all out (Esc)</button><button id="pause">Pause (P)</button><button id="duck">Duck (D)</button><button id="panic">Panic stop (Shift+Esc)</button><label><input type="checkbox" id="show"> Show mode</label><button id="panel">Add / Library</button>
 <label>Master <input type="range" id="master" min="0" max="100" value="90"></label><span id="msg"></span></header>
-<div id="list"></div>
-<div id="adder"><h3>Music library (Kevin MacLeod, incompetech.com)</h3>
-<div class="row"><button id="libOpen">Open library</button><input id="libSearch" placeholder="Search: title, mood, instrument" size="30"><select id="libMood"><option value="">All moods</option></select></div>
-<div class="row"><button id="libAll">Download these for offline use (up to 100)</button><button id="libStop">Stop preview / download</button><button id="credits">Show credits</button></div>
-<div id="libStatus"></div><div id="libList"></div>
-<h3>Add a cue</h3><div class="row"><label>Add music from your computer <input type="file" id="upload" accept="audio/*" multiple></label></div><div class="row"><input id="url" placeholder="Paste a YouTube link" size="36"><button id="addYT">Add YouTube</button></div>
+<div id="layout"><main id="list"></main>
+<aside id="adder"><h3>Add a cue</h3>
+<div class="row"><input id="url" placeholder="Paste a YouTube link" size="30"><button id="addYT">Add YouTube</button></div>
+<div class="row"><label>Add music from your computer <input type="file" id="upload" accept="audio/*" multiple></label></div>
 <div class="row"><select id="synth"></select><button id="addSynth">Add built-in sound</button></div>
 <div class="row"><select id="files"></select><button id="addFile">Add file from sounds folder</button></div>
-<div class="row"><button id="save">Export cue list</button><label>Import <input type="file" id="load" accept=".json"></label><button id="reset">Reset to starter cues</button></div>
-</div><h3>Music credits</h3><textarea id="creditBox" readonly rows="8" style="width:100%"></textarea><div class="row"><button id="creditSave">Download credits file</button></div>
+<h3>Music library (Kevin MacLeod, incompetech.com)</h3>
+<div class="row"><button id="libOpen">Open library</button><input id="libSearch" placeholder="Search: title, mood, instrument" size="24"><select id="libMood"><option value="">All moods</option></select></div>
+<div class="row"><button id="libAll">Download these for offline use (up to 100)</button><button id="libStop">Stop preview / download</button></div>
+<div id="libStatus"></div><div id="libList"></div>
+<h3>Cue list</h3><div class="row"><button id="save">Export cue list</button><label>Import <input type="file" id="load" accept=".json"></label><button id="reset">Reset to starter cues</button></div>
+<h3>Music credits</h3><div class="row"><button id="credits">Show credits</button><button id="creditSave">Download credits file</button></div><textarea id="creditBox" readonly rows="8"></textarea>
+</aside></div>
 <script src="app.js"></script><script src="https://www.youtube.com/iframe_api"></script></body></html>

@@ -71,7 +71,7 @@ const copy = x => JSON.parse(JSON.stringify(x));
 let cues;
 try { cues = JSON.parse(localStorage.getItem('cues')); } catch(e) {}
 if (!Array.isArray(cues)) cues = copy(DEFAULTS);
-let live = [], next = 0, apiReady = false, paused = false, duck = 1, duckTo = 1;
+let preview = null, live = [], next = 0, apiReady = false, paused = false, duck = 1, duckTo = 1;
 const save = () => { try { localStorage.setItem('cues', JSON.stringify(cues)); } catch(e) {} if ($('creditBox').value) setTimeout(showCredits); };
 const say = t => { $('msg').textContent = t; };
 
@@ -90,6 +90,7 @@ const length = i => cues[i].type === 'yt' ? live[i].p.getDuration() : live[i].p.
 function seek(i, t){ if (cues[i].type === 'yt') live[i].p.seekTo(t,true); else live[i].p.currentTime = t; }
 function resume(i){ if (cues[i].type === 'yt') live[i].p.playVideo(); else if (cues[i].type === 'file') live[i].p.play(); }
 function ended(i){
+  if (i < 0) return;
   const c = cues[i], L = live[i]; if (!L.on) return;
   if (c.loop){ L.cool = performance.now() + 1500; seek(i, c.start || 0); resume(i); return; }
   halt(i); if (c.follow && next === i+1 && next < cues.length) go();
@@ -97,6 +98,7 @@ function ended(i){
 let lastTick = performance.now();
 function tick(){
   const now = performance.now(), dt = now - lastTick; lastTick = now;
+  live.forEach((L,i) => paint(i));
   if (duck !== duckTo){ duck = duckTo > duck ? Math.min(duckTo, duck + dt/1000) : Math.max(duckTo, duck - dt/1000); live.forEach((L,i) => apply(i)); }
   live.forEach((L,i) => {
     if (paused){ if (L.ramp) L.ramp.t0 += dt; return; }
@@ -118,7 +120,7 @@ function tick(){
 new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)']))).onmessage = tick;
 
 function play(i){
-  const c = cues[i], L = live[i];
+  const c = cues[i], L = live[i]; stopPreview();
   if (paused) togglePause();
   if (c.type === 'yt' && !L.ready) return say('YouTube is still loading this cue. Check the internet connection and try again.');
   L.box.classList.add('on'); say('');
@@ -130,22 +132,22 @@ function start(i){
     if (!L.on){ L.p.seekTo(c.start || 0,true); L.p.setVolume(0); L.p.playVideo(); }
   } else if (c.type === 'file'){ if (!L.on){ L.p.currentTime = c.start || 0; L.p.volume = 0; L.p.play().catch(() => say('Could not play ' + c.src)); } }
   else if (!L.p){ L.p = makeSynth(SYNTHS[c.src]); L.p.intensity((c.int ?? 50)/100); }
-  L.on = true; L.cool = performance.now() + 1500; ramp(i, 1, c.fin);
+  L.on = true; L.fading = false; L.cool = performance.now() + 1500; ramp(i, 1, c.fin);
 }
 function halt(i){
-  const c = cues[i], L = live[i]; L.on = false; L.wait = 0; L.level = 0; L.ramp = null; L.box.classList.remove('on'); L.time.textContent = '';
+  const c = cues[i], L = live[i]; L.on = false; L.fading = false; L.wait = 0; L.level = 0; L.ramp = null; L.box.classList.remove('on'); L.time.textContent = '';
   if (c.type === 'yt'){ if (L.ready) L.p.stopVideo(); }
   else if (c.type === 'file') L.p.pause();
   else if (L.p){ L.p.stop(); L.p = null; }
 }
-function fadeOut(i){ if (live[i].wait) halt(i); else if (live[i].on) ramp(i, 0, cues[i].fout, () => halt(i)); }
+function fadeOut(i){ const L = live[i]; if (L.wait) halt(i); else if (L.on && !L.fading){ L.fading = true; ramp(i, 0, cues[i].fout, () => halt(i)); } }
 function togglePause(){
   paused = !paused; $('pause').textContent = paused ? 'Resume (P)' : 'Pause (P)'; $('pause').classList.toggle('on-btn', paused);
   live.forEach((L,i) => { if (!L.on) return; if (!paused) resume(i); else if (cues[i].type === 'yt') L.p.pauseVideo(); else if (cues[i].type === 'file') L.p.pause(); });
   if (ctx) paused ? ctx.suspend() : ctx.resume();
 }
 function toggleDuck(){ duckTo = duckTo === 1 ? 0.3 : 1; $('duck').classList.toggle('on-btn', duckTo < 1); }
-function panic(){ if (paused) togglePause(); live.forEach((L,i) => halt(i)); }
+function panic(){ stopPreview(); if (paused) togglePause(); live.forEach((L,i) => halt(i)); }
 function mark(){ live.forEach((L,i) => L.box.classList.toggle('next', i === next)); }
 function go(){
   if (next >= cues.length) return say('End of cue list. Click "Set next" to jump back.');
@@ -159,18 +161,23 @@ function go(){
 function el(tag, props, parent){ const e = Object.assign(document.createElement(tag), props); if (parent) parent.append(e); return e; }
 function render(){
   panic();
+  live.forEach(L => { if (L.p && L.p.onended) L.p.onended = null; });
   $('list').innerHTML = ''; live = []; next = 0;
   cues.forEach((c,i) => {
-    const box = el('div',{className:'cue'},$('list')), media = el('div',{className:'media'},box), body = el('div',{},box);
-    const L = live[i] = {box, media, level:0, on:false, ready:false, p:null};
-    L.time = el('div',{className:'time'},body);
-    el('input',{className:'note', placeholder:'Play when... (line or action in the script)', value:c.note || '', onchange:e => { c.note = e.target.value; save(); }},body);
-    el('input',{className:'name', value:c.name, onchange:e => { c.name = e.target.value; save(); }},body);
-    const r1 = el('div',{className:'row'},body);
-    el('button',{textContent:'Play (fade in)', onclick:() => play(i)},r1);
-    el('button',{textContent:'Fade out', onclick:() => fadeOut(i)},r1);
+    const box = el('div',{className:'cue ' + c.type},$('list'));
+    const L = live[i] = {box, level:0, on:false, ready:false, p:null};
+    const top = el('div',{className:'top'},box);
+    el('span',{className:'num', textContent: i < 10 ? (i+1)%10 : ''},top);
+    el('input',{className:'name', value:c.name, onchange:e => { c.name = e.target.value; save(); }},top);
+    el('input',{className:'note', placeholder:'Play when... (line or action in the script)', value:c.note || '', onchange:e => { c.note = e.target.value; save(); }},box);
+    L.btn = el('button',{className:'big', onclick:() => toggleCue(i)},box);
+    L.time = el('div',{className:'time'},box);
+    L.bar = el('div',{className:'lvl'},el('div',{className:'lvlbox'},box));
+    const media = L.media = el('div',{className:'media'},box);
+    const r1 = el('div',{className:'row'},box);
+    el('button',{textContent:'Stop now', onclick:() => { halt(i); }},r1);
     el('button',{textContent:'Set next', onclick:() => { next = i; mark(); }},r1);
-    const r2 = el('div',{className:'row'},body);
+    const r2 = el('div',{className:'row'},box);
     el('span',{textContent:'Volume'},r2);
     const slider = el('input',{type:'range', min:0, max:100, value:c.vol},r2);
     const setVol = v => { c.vol = Math.max(0,Math.min(100,v)); slider.value = c.vol; apply(i); save(); };
@@ -181,26 +188,30 @@ function render(){
     function swell(d){ clearInterval(anim); const from = c.vol, t0 = Date.now();
       anim = setInterval(() => { const k = Math.min(1,(Date.now()-t0)/2000); setVol(Math.round(from+d*k)); if (k === 1) clearInterval(anim); },100); }
     if (c.type === 'synth'){
-      const r = el('div',{className:'row'},body); el('span',{textContent:'Intensity'},r);
+      const r = el('div',{className:'row'},box); el('span',{textContent:'Intensity'},r);
       el('input',{type:'range', min:0, max:100, value:c.int ?? 50, oninput:e => { c.int = +e.target.value; if (L.p) L.p.intensity(c.int/100); save(); }},r);
     }
-    const r3 = el('div',{className:'row edit'},body);
+    const ed = el('details',{className:'edit'},box); el('summary',{textContent:'Settings'},ed);
+    const r3 = el('div',{className:'row'},ed);
     for (const [label,key] of [['Fade in (s)','fin'],['Fade out (s)','fout']]){
       el('span',{textContent:label},r3); el('input',{type:'number', min:0, max:60, value:c[key], onchange:e => { c[key] = Math.max(0,+e.target.value||0); save(); }},r3);
     }
     const lb = el('label',{},r3);
     el('input',{type:'checkbox', checked:c.loop, onchange:e => { c.loop = e.target.checked; save(); }},lb); lb.append(' Loop');
-    el('button',{textContent:'Up', onclick:() => { if (i){ [cues[i-1],cues[i]] = [cues[i],cues[i-1]]; save(); render(); } }},r3);
-    el('button',{textContent:'Delete', onclick:() => { if (confirm('Delete "'+c.name+'"?')){ halt(i); cues.splice(i,1); save(); render(); } }},r3);
-    const r4 = el('div',{className:'row edit'},body);
+    const r4 = el('div',{className:'row'},ed);
     for (const [label,key] of [['Delay (s)','delay'], ...(c.type === 'synth' ? [] : [['Start at (s)','start'],['Stop at (s)','end']])]){
       el('span',{textContent:label},r4); el('input',{type:'number', min:0, value:c[key] || 0, onchange:e => { c[key] = Math.max(0,+e.target.value||0); save(); }},r4);
     }
+    const r5 = el('div',{className:'row'},ed);
     for (const [label,key] of [['Play over other cues','over'], ...(c.type === 'synth' ? [] : [['GO next when it ends','follow']])]){
-      const l = el('label',{},r4); el('input',{type:'checkbox', checked:!!c[key], onchange:e => { c[key] = e.target.checked; save(); }},l); l.append(' ' + label);
+      const l = el('label',{},r5); el('input',{type:'checkbox', checked:!!c[key], onchange:e => { c[key] = e.target.checked; save(); }},l); l.append(' ' + label);
     }
-    if (c.type !== 'synth') el('input',{className:'note edit', placeholder:'Credit (filled in automatically for known tracks)', value:c.creditLine || '', onchange:e => { c.creditLine = e.target.value.trim(); save(); }},body);
-    if (c.type === 'synth') media.textContent = 'Built-in: ' + c.src;
+    if (c.type !== 'synth') el('input',{className:'note', placeholder:'Credit (filled in automatically for known tracks)', value:c.creditLine || '', onchange:e => { c.creditLine = e.target.value.trim(); save(); }},ed);
+    const r6 = el('div',{className:'row'},ed);
+    el('button',{textContent:'Move earlier', onclick:() => { if (i){ [cues[i-1],cues[i]] = [cues[i],cues[i-1]]; save(); render(); } }},r6);
+    el('button',{textContent:'Move later', onclick:() => { if (i < cues.length-1){ [cues[i+1],cues[i]] = [cues[i],cues[i+1]]; save(); render(); } }},r6);
+    el('button',{textContent:'Delete', onclick:() => { if (confirm('Delete "'+c.name+'"?')){ halt(i); cues.splice(i,1); save(); render(); } }},r6);
+    if (c.type === 'synth') media.textContent = 'Built-in sound: ' + c.src;
     else if (c.type === 'file'){
       media.textContent = c.src;
       L.p = new Audio('sounds/' + encodeURIComponent(c.src)); L.p.onended = () => ended(live.indexOf(L));
@@ -208,12 +219,35 @@ function render(){
   });
   mark();
 }
+// one big button per cue: label follows the cue's state
+function paint(i){
+  const L = live[i]; if (!L || !L.btn) return;
+  const state = L.wait ? 'wait' : L.fading ? 'fading' : L.on ? 'on' : 'off';
+  if (L.state !== state){
+    L.state = state;
+    L.btn.textContent = {off:'\u25B6  Play', on:'\u25A0  Fade out', fading:'\u25A0  Fading out...', wait:'\u25A0  Cancel'}[state];
+    L.box.classList.toggle('fading', state === 'fading');
+  }
+  L.bar.style.width = Math.round(L.level*100) + '%';
+}
+// press a cue: it replaces whatever is playing (unless it is set to play over); press again to fade it out
+function toggleCue(i){
+  const L = live[i], c = cues[i];
+  if (L.wait || (L.on && !L.fading)) return fadeOut(i);
+  if (c.type === 'yt' && !L.ready) return say('YouTube is still loading this cue. Check the internet connection and try again.');
+  if (!c.over) live.forEach((M,j) => { if (j !== i) fadeOut(j); });
+  play(i); next = i+1; mark();
+}
 function makeYT(i){
   const L = live[i], c = cues[i], slot = el('div',{}); L.media.textContent = ''; L.media.append(slot);
-  L.p = new YT.Player(slot, {width:220, height:200, videoId:c.src, playerVars:{playsinline:1, rel:0},
+  L.p = new YT.Player(slot, {width:'100%', height:'200', videoId:c.src, playerVars:{playsinline:1, rel:0, controls:0, disablekb:1},
     events:{
       onReady:() => { L.ready = true; },
-      onStateChange:e => { if (e.data === YT.PlayerState.ENDED) ended(live.indexOf(L)); },
+      onStateChange:e => {
+        if (e.data === YT.PlayerState.ENDED) ended(live.indexOf(L));
+        // started by the video's own click, not by Odeum: stop it
+        if (e.data === YT.PlayerState.PLAYING && !L.on && !L.wait) L.p.pauseVideo();
+      },
       onError:e => say('YouTube error ' + e.data + ' on "' + c.name + '". The video may be removed or not allow embedding.')
     }});
 }
@@ -221,6 +255,7 @@ window.onYouTubeIframeAPIReady = () => { apiReady = true; cues.forEach((c,i) => 
 
 const add = c => { cues.push(c); save(); render(); };
 $('go').onclick = go;
+$('panel').onclick = () => document.body.classList.toggle('nopanel');
 $('pause').onclick = togglePause; $('duck').onclick = toggleDuck; $('panic').onclick = panic;
 $('show').onchange = e => { document.body.classList.toggle('show', e.target.checked); document.querySelectorAll('.name,.note').forEach(x => x.readOnly = e.target.checked); e.target.blur(); };
 $('upload').onchange = async e => {
@@ -233,8 +268,8 @@ $('upload').onchange = async e => {
   }
   e.target.value = '';
 };
-$('stop').onclick = () => live.forEach((L,i) => fadeOut(i));
-$('master').oninput = () => live.forEach((L,i) => apply(i));
+$('stop').onclick = () => { stopPreview(); live.forEach((L,i) => fadeOut(i)); };
+$('master').oninput = () => { if (preview) preview.volume = $('master').value/100; live.forEach((L,i) => apply(i)); };
 document.addEventListener('keydown', e => {
   if (e.target.matches('input:not([type=range]):not([type=checkbox]),select')) return;
   if (e.code === 'Space'){ e.preventDefault(); if (!e.repeat) go(); }
@@ -242,7 +277,7 @@ document.addEventListener('keydown', e => {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'KeyP') togglePause();
   if (e.code === 'KeyD') toggleDuck();
-  if (/^[1-9]$/.test(e.key) && live[e.key-1]) play(e.key-1);
+  if (/^[0-9]$/.test(e.key)){ const k = (+e.key+9)%10; if (live[k]) toggleCue(k); }
 });
 document.addEventListener('click', e => { if (e.target.matches('button')) e.target.blur(); });
 Object.keys(SYNTHS).forEach(n => el('option',{textContent:n},$('synth')));
@@ -266,7 +301,7 @@ render();
 
 // ---------- music library: catalog from incompetech.com, CC BY 4.0 ----------
 const BASE = 'https://incompetech.com/music/royalty-free/mp3-royaltyfree/';
-let library = [], shown = [], preview = null, stopBulk = false;
+let library = [], shown = [], stopBulk = false;
 const libSay = t => { $('libStatus').textContent = t; };
 const moods = t => String(t.feel || '').split(',').map(x => x.trim()).filter(Boolean);
 function stopPreview(){ if (preview){ preview.pause(); preview = null; } }
@@ -283,7 +318,7 @@ function listLibrary(){
   libSay(shown.length + ' tracks' + (shown.length > 60 ? ', showing the first 60. Search or pick a mood to narrow.' : ''));
   shown.slice(0,60).forEach(t => {
     const row = el('div',{className:'row'},$('libList'));
-    el('button',{textContent:'Preview', onclick:() => { stopPreview(); preview = new Audio(BASE + encodeURIComponent(t.filename)); preview.play().catch(() => libSay('Could not play the preview.')); }},row);
+    el('button',{textContent:'Preview', onclick:() => { stopPreview(); preview = new Audio(BASE + encodeURIComponent(t.filename)); preview.volume = $('master').value/100; preview.play().catch(() => libSay('Could not play the preview.')); }},row);
     el('button',{textContent:'Add as cue', onclick:async () => {
       libSay('Downloading ' + t.title + '...'); stopPreview();
       if (!await getTrack(t)) return libSay('Download failed for ' + t.title);
