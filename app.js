@@ -188,12 +188,18 @@ function togglePause(){
 function toggleDuck(){ duckTo = duckTo === 1 ? 0.3 : 1; $('duck').classList.toggle('on-btn', duckTo < 1); }
 function panic(){ stopPreview(); if (paused) togglePause(); live.forEach((L,i) => halt(i)); }
 function mark(){ live.forEach((L,i) => L.box.classList.toggle('next', i === next)); }
+// a cue that plays, or plays next, must not sit in a folded scene
+function unfold(i){
+  const L = live[i], sec = L && L.box.closest('.scene'); if (!sec || !sec.classList.contains('closed')) return;
+  sec.classList.remove('closed'); sec.querySelector('.fold').textContent = '\u25BE';
+  const sc = show.scenes.find(x => x.id === cues[i].scene); if (sc){ sc.closed = false; save(); }
+}
 function go(){
   if (next >= cues.length) return say('End of cue list. Click "Set next" to jump back.');
   const i = next;
   if (cues[i].type === 'yt' && !live[i].ready) return say('Still loading, press GO again in a moment.');
   if (!cues[i].over) live.forEach((L,j) => { if (j !== i) fadeOut(j); });
-  play(i); next++; mark();
+  play(i); unfold(i); next++; unfold(next); mark();
   if (next < cues.length) live[next].box.scrollIntoView({block:'nearest'});
 }
 
@@ -287,6 +293,9 @@ function render(){
       L.p = new Audio('sounds/' + encodeURIComponent(c.src)); L.p.onended = () => ended(live.indexOf(L));
     } else { media.textContent = 'YouTube: loading...'; L.hold = el('div',{className:'ythold'},box); if (apiReady) makeYT(i); }
   });
+  // show mode stays in force after a redraw: read-only fields keep Space working as GO
+  const locked = document.body.classList.contains('show');
+  document.querySelectorAll('.name,.note,.scname').forEach(x => x.readOnly = locked);
   mark();
 }
 // one big button per cue: label follows the cue's state
@@ -306,7 +315,7 @@ function toggleCue(i){
   if (L.wait || (L.on && !L.fading)) return fadeOut(i);
   if (c.type === 'yt' && !L.ready) return say('YouTube is still loading this cue. Check the internet connection and try again.');
   if (!c.over) live.forEach((M,j) => { if (j !== i) fadeOut(j); });
-  play(i); next = i+1; mark();
+  play(i); unfold(i); next = i+1; mark();
 }
 function makeYT(i){
   const L = live[i], c = cues[i], slot = el('div',{}); L.hold.append(slot);
@@ -346,7 +355,10 @@ function renderTabs(){
   el('button',{className:'edit danger', textContent:'Delete show', onclick:deleteShow},bar);
 }
 // switching shows stops whatever is playing
-function openShow(s){ if (s === show) return; panic(); show = s; cues = s.cues; save(); render(); say('Opened ' + s.name + '.'); }
+function openShow(s){
+  if (s === show) return;
+  if (live.some(L => L.on || L.wait) && !confirm('Music is playing. Stop it and open "' + s.name + '"?')) return;
+  panic(); show = s; cues = s.cues; save(); render(); say('Opened ' + s.name + '.'); }
 function newShows(){
   const list = names(prompt('Names of the new shows (separate several with commas):', ''));
   if (!list.length) return;
