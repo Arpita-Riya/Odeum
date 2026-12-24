@@ -6,6 +6,7 @@ A lightweight sound cue player for theatre, built for Linux. It runs locally in 
 
 ## Features
 
+- **One button per cue:** press a cue's Play button to fade out whatever is playing and fade it in; press it again to fade it out
 - **Cue list with one-key playback:** press Space to fade out the current cue and fade in the next
 - **Fades and loops:** set fade in, fade out, delay, start and stop times per cue
 - **Live control:** volume, gradual Softer/Stronger, pause, duck under dialogue, panic stop
@@ -13,7 +14,7 @@ A lightweight sound cue player for theatre, built for Linux. It runs locally in 
 - **Three kinds of source:** YouTube links, your own audio files, and 13 synthesized mood beds
 - **Music library:** search Kevin MacLeod's catalog at [incompetech.com](https://incompetech.com), preview, and save tracks for offline use
 - **Credits:** generates a text file for your programme or poster
-- **Show mode:** hides editing controls during a performance
+- **Show mode:** hides editing controls and the side panel during a performance
 
 ## Quick start
 
@@ -36,7 +37,7 @@ If a cue is silent, allow autoplay with sound for `localhost` in your browser.
 | `Shift` + `Esc` | Stop everything at once |
 | `P` | Pause or resume |
 | `D` | Duck (lower the music) |
-| `1` to `9` | Play that cue |
+| `1` to `9`, `0` | Play cue 1 to 10, replacing what is playing; press again to fade it out |
 
 ## Show mode
 
