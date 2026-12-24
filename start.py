@@ -6,15 +6,18 @@ AUDIO = ('.mp3', '.ogg', '.wav', '.flac', '.m4a', '.opus')
 
 LIBRARY = 'https://incompetech.com/music/royalty-free/'
 
-def download(url):
+def download(url, limit=200_000_000):
     request = urllib.request.Request(url, headers={'User-Agent': 'Odeum/1.0'})
     with urllib.request.urlopen(request, timeout=60) as reply:
-        return reply.read()
+        data = reply.read(limit + 1)   # never hold more than the limit in memory
+    if len(data) > limit:
+        raise ValueError('download too big')
+    return data
 
 def catalog():
     path = os.path.join(HERE, 'catalog.json')
     if not os.path.exists(path):
-        data = download(LIBRARY + 'pieces.json')
+        data = download(LIBRARY + 'pieces.json', 50_000_000)
         json.loads(data)
         with open(path, 'wb') as f:
             f.write(data)
@@ -29,7 +32,7 @@ def openverse_track(track_id):
     """Save an Openverse track into sounds/ and return its file name. Only ids are accepted, never URLs."""
     if not re.fullmatch(r'[0-9a-f-]{36}', track_id):
         raise ValueError('bad id')
-    info = json.loads(download(OPENVERSE + track_id + '/'))
+    info = json.loads(download(OPENVERSE + track_id + '/', 1_000_000))
     url = info.get('url') or ''
     if not url.startswith('https://'):
         raise ValueError('bad url')
@@ -41,8 +44,6 @@ def openverse_track(track_id):
     path = os.path.join(HERE, 'sounds', name)
     if not os.path.exists(path):
         data = download(url)
-        if len(data) > 200_000_000:
-            raise ValueError('too big')
         with open(path + '.part', 'wb') as f:
             f.write(data)
         os.replace(path + '.part', path)
@@ -95,7 +96,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if query.get('paid'):
                 params['license_type'] = 'commercial'
             try:
-                return self.reply(json.loads(download(OPENVERSE + '?' + urllib.parse.urlencode(params))))
+                return self.reply(json.loads(download(OPENVERSE + '?' + urllib.parse.urlencode(params), 5_000_000)))
             except (OSError, ValueError):
                 return self.send_error(502)
         if self.path == '/sounds.json':
