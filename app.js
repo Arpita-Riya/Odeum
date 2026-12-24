@@ -169,6 +169,7 @@ function render(){
     const top = el('div',{className:'top'},box);
     el('span',{className:'num', textContent: i < 10 ? (i+1)%10 : ''},top);
     el('input',{className:'name', value:c.name, onchange:e => { c.name = e.target.value; save(); }},top);
+    el('span',{className:'kind', textContent:{yt:'YouTube', file:'File', synth:'Built-in'}[c.type]},top);
     el('input',{className:'note', placeholder:'Play when... (line or action in the script)', value:c.note || '', onchange:e => { c.note = e.target.value; save(); }},box);
     L.btn = el('button',{className:'big', onclick:() => toggleCue(i)},box);
     L.time = el('div',{className:'time'},box);
