@@ -17,6 +17,19 @@ const SYNTHS = {
   'Night':           {chord:[65.4,98], wave:'sine', cut:600, noise:0.08}
 };
 let ctx;
+// files play through a filter so Intensity can darken (low) or open up (high) the sound
+function fileFx(audio){
+  ctx = ctx || new AudioContext(); ctx.resume();
+  const src = ctx.createMediaElementSource(audio), filter = ctx.createBiquadFilter(), shelf = ctx.createBiquadFilter(), out = ctx.createGain();
+  filter.type = 'lowpass'; filter.Q.value = 0.5; shelf.type = 'lowshelf'; shelf.frequency.value = 180;
+  src.connect(filter); filter.connect(shelf); shelf.connect(out); out.connect(ctx.destination);
+  return {intensity: x => {
+    const t = ctx.currentTime;
+    filter.frequency.setTargetAtTime(600 * Math.pow(30, x), t, 0.2);   // 600 Hz .. 18 kHz
+    shelf.gain.setTargetAtTime(6 * x - 6, t, 0.2);                     // -6 .. 0 dB of bass: 100 is the original sound
+    out.gain.setTargetAtTime(0.6 + 0.4 * x, t, 0.2);
+  }};
+}
 function makeSynth(def){
   ctx = ctx || new AudioContext(); ctx.resume();
   const out = ctx.createGain(), filter = ctx.createBiquadFilter(), nodes = [];
@@ -129,13 +142,14 @@ function play(i){
 function start(i){
   const c = cues[i], L = live[i];
   if (c.type === 'yt'){
-    if (!L.on){ L.p.seekTo(c.start || 0,true); L.p.setVolume(0); L.p.playVideo(); }
-  } else if (c.type === 'file'){ if (!L.on){ L.p.currentTime = c.start || 0; L.p.volume = 0; L.p.play().catch(() => say('Could not play ' + c.src)); } }
+    if (!L.on){ L.p.setPlaybackRate((c.rate ?? 100)/100); L.p.seekTo(c.start || 0,true); L.p.setVolume(0); L.p.playVideo(); }
+  } else if (c.type === 'file'){ if (!L.fx){ L.fx = fileFx(L.p); L.fx.intensity((c.int ?? 100)/100); } ctx.resume(); if (!L.on){ L.p.currentTime = c.start || 0; L.p.volume = 0; L.p.play().catch(() => say('Could not play ' + c.src)); } }
   else if (!L.p){ L.p = makeSynth(SYNTHS[c.src]); L.p.intensity((c.int ?? 50)/100); }
   L.on = true; L.fading = false; L.cool = performance.now() + 1500; ramp(i, 1, c.fin);
 }
 function halt(i){
-  const c = cues[i], L = live[i]; L.on = false; L.fading = false; L.wait = 0; L.level = 0; L.ramp = null; L.box.classList.remove('on'); L.time.textContent = '';
+  // use the player's own type: cues may already be reordered or removed
+  const L = live[i], c = {type: L.type}; L.on = false; L.fading = false; L.wait = 0; L.level = 0; L.ramp = null; L.box.classList.remove('on'); L.time.textContent = '';
   if (c.type === 'yt'){ if (L.ready) L.p.stopVideo(); }
   else if (c.type === 'file') L.p.pause();
   else if (L.p){ L.p.stop(); L.p = null; }
@@ -165,11 +179,12 @@ function render(){
   $('list').innerHTML = ''; live = []; next = 0;
   cues.forEach((c,i) => {
     const box = el('div',{className:'cue ' + c.type},$('list'));
-    const L = live[i] = {box, level:0, on:false, ready:false, p:null};
+    const L = live[i] = {box, type:c.type, level:0, on:false, ready:false, p:null};
     const top = el('div',{className:'top'},box);
     el('span',{className:'num', textContent: i < 10 ? (i+1)%10 : ''},top);
     el('input',{className:'name', value:c.name, onchange:e => { c.name = e.target.value; save(); }},top);
     el('span',{className:'kind', textContent:{yt:'YouTube', file:'File', synth:'Built-in'}[c.type]},top);
+    el('button',{className:'del edit', title:'Remove this cue', textContent:'\u2715', onclick:() => { if (confirm('Remove "'+c.name+'" from the cue list?')){ halt(i); cues.splice(i,1); save(); render(); } }},top);
     el('input',{className:'note', placeholder:'Play when... (line or action in the script)', value:c.note || '', onchange:e => { c.note = e.target.value; save(); }},box);
     L.btn = el('button',{className:'big', onclick:() => toggleCue(i)},box);
     L.time = el('div',{className:'time'},box);
@@ -191,6 +206,15 @@ function render(){
     if (c.type === 'synth'){
       const r = el('div',{className:'row'},box); el('span',{textContent:'Intensity'},r);
       el('input',{type:'range', min:0, max:100, value:c.int ?? 50, oninput:e => { c.int = +e.target.value; if (L.p) L.p.intensity(c.int/100); save(); }},r);
+    } else if (c.type === 'file'){
+      const r = el('div',{className:'row'},box); el('span',{textContent:'Intensity'},r);
+      el('input',{type:'range', min:0, max:100, value:c.int ?? 100, oninput:e => { c.int = +e.target.value; if (L.fx) L.fx.intensity(c.int/100); save(); }},r);
+    } else {
+      // YouTube only offers fixed speeds
+      const r = el('div',{className:'row'},box); el('span',{textContent:'Speed'},r);
+      const out = el('span',{className:'rate', textContent:((c.rate ?? 100)/100) + 'x'});
+      el('input',{type:'range', min:75, max:125, step:25, value:c.rate ?? 100, oninput:e => { c.rate = +e.target.value; out.textContent = (c.rate/100) + 'x'; if (L.ready) L.p.setPlaybackRate(c.rate/100); save(); }},r);
+      r.append(out);
     }
     const ed = el('details',{className:'edit'},box); el('summary',{textContent:'Settings'},ed);
     const r3 = el('div',{className:'row'},ed);
@@ -211,12 +235,11 @@ function render(){
     const r6 = el('div',{className:'row'},ed);
     el('button',{textContent:'Move earlier', onclick:() => { if (i){ [cues[i-1],cues[i]] = [cues[i],cues[i-1]]; save(); render(); } }},r6);
     el('button',{textContent:'Move later', onclick:() => { if (i < cues.length-1){ [cues[i+1],cues[i]] = [cues[i],cues[i+1]]; save(); render(); } }},r6);
-    el('button',{textContent:'Delete', onclick:() => { if (confirm('Delete "'+c.name+'"?')){ halt(i); cues.splice(i,1); save(); render(); } }},r6);
     if (c.type === 'synth') media.textContent = 'Built-in sound: ' + c.src;
     else if (c.type === 'file'){
       media.textContent = c.src;
       L.p = new Audio('sounds/' + encodeURIComponent(c.src)); L.p.onended = () => ended(live.indexOf(L));
-    } else { media.textContent = 'Loading YouTube...'; if (apiReady) makeYT(i); }
+    } else { media.textContent = 'YouTube: loading...'; L.hold = el('div',{className:'ythold'},box); if (apiReady) makeYT(i); }
   });
   mark();
 }
@@ -240,10 +263,10 @@ function toggleCue(i){
   play(i); next = i+1; mark();
 }
 function makeYT(i){
-  const L = live[i], c = cues[i], slot = el('div',{}); L.media.textContent = ''; L.media.append(slot);
+  const L = live[i], c = cues[i], slot = el('div',{}); L.hold.append(slot);
   L.p = new YT.Player(slot, {width:'100%', height:'200', videoId:c.src, playerVars:{playsinline:1, rel:0, controls:0, disablekb:1},
     events:{
-      onReady:() => { L.ready = true; },
+      onReady:() => { L.ready = true; const d = L.p.getVideoData && L.p.getVideoData(); L.media.textContent = 'YouTube: ' + ((d && d.title) || c.src); },
       onStateChange:e => {
         if (e.data === YT.PlayerState.ENDED) ended(live.indexOf(L));
         // started by the video's own click, not by Odeum: stop it
@@ -297,6 +320,7 @@ $('load').onchange = async e => {
     live.forEach((L,i) => halt(i)); cues = data; save(); render();
   } catch(err){ say('That file is not a cue list.'); }
 };
+$('clear').onclick = () => { if (cues.length && confirm('Remove all ' + cues.length + ' cues? Export the cue list first if you want to keep it.')){ live.forEach((L,i) => halt(i)); cues = []; save(); render(); } };
 $('reset').onclick = () => { if (confirm('Replace the current list with the starter cues?')){ live.forEach((L,i) => halt(i)); cues = copy(DEFAULTS); save(); render(); } };
 render();
 
@@ -312,24 +336,67 @@ async function getTrack(t){
   if (![...$('files').options].some(o => o.textContent === t.filename)) el('option',{textContent:t.filename},$('files'));
   return true;
 }
+// rank: tracks matching more search words come first; title matches count most
+function score(t, words){
+  const f = [[t.title,6],[t.feel,4],[t.instruments,3],[t.genre,1],[t.description,2]].map(([x,w]) => [String(x || '').toLowerCase(), w]);
+  let total = 0;
+  for (const w of words){
+    let best = 0;
+    for (const [x,wt] of f) if (x.includes(w)) best = Math.max(best, wt * (new RegExp('\\b' + w.replace(/[^\w]/g,'')).test(x) ? 2 : 1));
+    if (best) total += 100 + best;
+  }
+  return words.length ? total : 1;
+}
+let ovTimer = null, ovSeq = 0;
+function libRow(parent, title, info, previewUrl, addFn, tag){
+  const row = el('div',{className:'row'},parent);
+  el('button',{textContent:'Preview', onclick:() => { stopPreview(); preview = new Audio(previewUrl); preview.volume = $('master').value/100; preview.play().catch(() => libSay('Could not play the preview.')); }},row);
+  el('button',{textContent:'Add as cue', onclick:async () => {
+    libSay('Downloading ' + title + '...'); stopPreview();
+    if (await addFn()) libSay('Added ' + title + ' at the end of the cue list.'); else libSay('Download failed for ' + title);
+  }},row);
+  if (tag) el('span',{className:'lic', textContent:tag},row);
+  el('span',{className:'libt', textContent:title},row);
+  el('span',{className:'libi', textContent:info},row);
+}
 function listLibrary(){
-  const q = $('libSearch').value.toLowerCase(), m = $('libMood').value;
-  shown = library.filter(t => (!m || moods(t).includes(m)) && [t.title,t.feel,t.instruments,t.genre,t.description].join(' ').toLowerCase().includes(q));
+  const q = $('libSearch').value.toLowerCase().trim(), m = $('libMood').value;
+  const words = q.split(/\s+/).filter(Boolean);
+  shown = library.filter(t => !m || moods(t).includes(m)).map(t => [t, words.length ? score(t, words) : 1]).filter(x => x[1]).sort((a,b) => b[1]-a[1]).map(x => x[0]);
   $('libList').innerHTML = '';
-  libSay(shown.length + ' tracks' + (shown.length > 60 ? ', showing the first 60. Search or pick a mood to narrow.' : ''));
-  shown.slice(0,60).forEach(t => {
-    const row = el('div',{className:'row'},$('libList'));
-    el('button',{textContent:'Preview', onclick:() => { stopPreview(); preview = new Audio(BASE + encodeURIComponent(t.filename)); preview.volume = $('master').value/100; preview.play().catch(() => libSay('Could not play the preview.')); }},row);
-    el('button',{textContent:'Add as cue', onclick:async () => {
-      libSay('Downloading ' + t.title + '...'); stopPreview();
-      if (!await getTrack(t)) return libSay('Download failed for ' + t.title);
-      cues.push({type:'file', name:t.title, src:t.filename, loop:true, vol:70, fin:3, fout:4, credit:t.title});
-      save(); render(); libSay('Added ' + t.title + ' at the end of the cue list.');
-    }},row);
-    el('span',{textContent:t.title + '  |  ' + (t.length || '') + '  |  ' + (t.feel || '')},row);
+  el('div',{className:'libh', textContent:'Kevin MacLeod: ' + shown.length + ' tracks' + (shown.length > 40 ? ' (best 40 shown)' : '')},$('libList'));
+  shown.slice(0,40).forEach(t => libRow($('libList'), t.title, (t.length || '').replace(/^00:/,'') + '  ' + (t.feel || ''), BASE + encodeURIComponent(t.filename), async () => {
+    if (!await getTrack(t)) return false;
+    cues.push({type:'file', name:t.title, src:t.filename, loop:true, vol:70, fin:3, fout:4, credit:t.title}); save(); render(); return true;
+  }, 'CC BY'));
+  libSay('');
+  el('div',{className:'libh', id:'ovHead', textContent: words.length ? 'Openverse: searching...' : 'Openverse: type a search to look through hundreds of thousands of free tracks'},$('libList'));
+  el('div',{id:'ovList'},$('libList'));
+  clearTimeout(ovTimer);
+  if (words.length) ovTimer = setTimeout(() => searchOpenverse(q), 400);
+}
+// Openverse: Creative Commons audio from Jamendo, Freesound, Wikimedia and others
+async function searchOpenverse(q){
+  const seq = ++ovSeq;
+  const url = 'ovsearch?q=' + encodeURIComponent(q) + ($('libPaid').checked ? '&paid=1' : '');
+  let data = null;
+  try { const r = await fetch(url); if (r.ok) data = await r.json(); } catch(e) {}
+  if (seq !== ovSeq || !$('ovHead')) return;
+  if (!data) return $('ovHead').textContent = 'Openverse: could not search (check the internet connection, or wait a minute if you searched a lot).';
+  $('ovHead').textContent = 'Openverse: ' + data.result_count.toLocaleString() + ' results' + (data.result_count > 20 ? ' (best 20 shown)' : '');
+  data.results.forEach(t => {
+    const secs = Math.round((t.duration || 0)/1000);
+    const info = (secs ? clock(secs) + '  ' : '') + 'by ' + (t.creator || 'unknown') + '  (' + t.source + ')';
+    libRow($('ovList'), t.title || 'Untitled', info, t.url, async () => {
+      const r = await fetch('ovtrack', {method:'POST', headers:{'X-Openverse-Id':t.id}}).catch(() => null);
+      if (!r || !r.ok) return false;
+      const name = await r.json();
+      if (![...$('files').options].some(o => o.textContent === name)) el('option',{textContent:name},$('files'));
+      cues.push({type:'file', name:t.title || name, src:name, loop:true, vol:70, fin:3, fout:4, creditLine:t.attribution}); save(); render(); return true;
+    }, (t.license || '').toUpperCase().replace('CC0','CC0').replace(/^(BY|SAMPLING)/,'CC $1') );
   });
 }
-$('libOpen').onclick = async () => {
+async function openLibrary(){
   if (!library.length){
     libSay('Loading the catalog...');
     const r = await fetch('catalog').catch(() => null);
@@ -338,8 +405,10 @@ $('libOpen').onclick = async () => {
     [...new Set(library.flatMap(moods))].sort().forEach(m => el('option',{textContent:m},$('libMood')));
   }
   listLibrary();
-};
-$('libSearch').oninput = $('libMood').onchange = () => { if (library.length) listLibrary(); };
+}
+$('libOpen').onclick = openLibrary;
+// typing a search opens the library by itself
+$('libSearch').oninput = $('libMood').onchange = $('libPaid').onchange = () => { library.length ? listLibrary() : openLibrary(); };
 $('libStop').onclick = () => { stopBulk = true; stopPreview(); };
 $('libAll').onclick = async () => {
   const batch = shown.slice(0,100);

@@ -47,7 +47,7 @@ body.nopanel #layout,body.show #layout{grid-template-columns:1fr}body.nopanel #a
 .lvl{height:100%;background:linear-gradient(90deg,var(--ok),var(--pink),var(--deep));transition:width .08s linear;box-shadow:0 0 8px var(--pink)}
 .time{font:600 14px var(--mono);color:var(--pink);min-height:1.3em}
 .media{display:flex;align-items:center;justify-content:center;text-align:center;color:var(--tdim);min-height:24px;overflow:hidden;word-break:break-all;border-radius:8px}
-.cue.yt .media{height:200px;min-height:200px;background:#000}.cue.yt iframe{width:100%;height:200px;border:0}
+.ythold{position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;left:0;bottom:0}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:2px 0}.row>span{color:var(--tdim);font-size:13px}
 details.edit{border-top:1px solid var(--faint);padding-top:6px}summary{cursor:pointer;display:inline-block;background:transparent;color:var(--tdim)}summary:hover{color:var(--pink)}
 details[open] summary{color:var(--pink)}body.show .edit{display:none}
@@ -56,6 +56,11 @@ details[open] summary{color:var(--pink)}body.show .edit{display:none}
 #libStatus{color:var(--tdim);font-size:13px;margin:4px 0}
 #libList .row{border-bottom:1px solid var(--frame);margin:0;padding:5px 0}#libList .row:hover{background:var(--frame)}
 #creditBox{width:100%;font:12px var(--mono)}
+.libh{color:var(--pink);font-weight:700;margin:12px 0 4px}.libt{font-weight:600}.libi{color:var(--tdim);font-size:12px;width:100%}.lic{font:700 10px var(--mono);background:var(--faint);color:var(--pink);padding:2px 6px;border-radius:10px}
+#libSearch{flex:1}
+.del{background:transparent;color:var(--tdim);padding:2px 8px;font-size:15px}.del:hover{background:#5a1414;color:var(--err)}
+.danger{background:#5a1414;color:var(--err)}.danger:hover{background:#7a1c1c}
+#list:empty::before{content:"No cues yet. Add one from the Add / Library panel.";color:var(--tdim);font-size:18px;padding:40px 0}
 ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-track{background:var(--bg)}::-webkit-scrollbar-thumb{background:var(--faint);border-radius:6px}::-webkit-scrollbar-thumb:hover{background:var(--dim)}
 @media(max-width:900px){#layout{grid-template-columns:1fr}#adder{position:static;max-height:none}}
 </style></head><body>
@@ -67,11 +72,12 @@ details[open] summary{color:var(--pink)}body.show .edit{display:none}
 <div class="row"><label>Add music from your computer <input type="file" id="upload" accept="audio/*" multiple></label></div>
 <div class="row"><select id="synth"></select><button id="addSynth">Add built-in sound</button></div>
 <div class="row"><select id="files"></select><button id="addFile">Add file from sounds folder</button></div>
-<h3>Music library (Kevin MacLeod, incompetech.com)</h3>
-<div class="row"><button id="libOpen">Open library</button><input id="libSearch" placeholder="Search: title, mood, instrument" size="24"><select id="libMood"><option value="">All moods</option></select></div>
+<h3>Music library</h3>
+<div class="row"><button id="libOpen">Open library</button><input id="libSearch" placeholder="Search music: e.g. royal fanfare, suspense, harp" size="30"><select id="libMood"><option value="">All moods</option></select></div>
+<div class="row"><label><input type="checkbox" id="libPaid" checked> Only music allowed for paid shows (no NonCommercial licences)</label></div>
 <div class="row"><button id="libAll">Download these for offline use (up to 100)</button><button id="libStop">Stop preview / download</button></div>
 <div id="libStatus"></div><div id="libList"></div>
-<h3>Cue list</h3><div class="row"><button id="save">Export cue list</button><label>Import <input type="file" id="load" accept=".json"></label><button id="reset">Reset to starter cues</button></div>
+<h3>Cue list</h3><div class="row"><button id="save">Export cue list</button><label>Import <input type="file" id="load" accept=".json"></label><button id="reset">Reset to starter cues</button><button id="clear" class="danger">Clear all cues</button></div>
 <h3>Music credits</h3><div class="row"><button id="credits">Show credits</button><button id="creditSave">Download credits file</button></div><textarea id="creditBox" readonly rows="8"></textarea>
 </aside></div>
 <script src="app.js"></script><script src="https://www.youtube.com/iframe_api"></script></body></html>
