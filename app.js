@@ -81,11 +81,36 @@ const DEFAULTS = [
 ];
 const $ = id => document.getElementById(id);
 const copy = x => JSON.parse(JSON.stringify(x));
-let cues;
-try { cues = JSON.parse(localStorage.getItem('cues')); } catch(e) {}
-if (!Array.isArray(cues)) cues = copy(DEFAULTS);
+// ---------- shows: one per play, each with its own scenes and cue list ----------
+// saved as {current, shows:[{id, name, scenes:[{id, name}], cues:[...each with a scene id]}]}
+const uid = () => Math.random().toString(36).slice(2, 10);
+function newShow(name, starter){
+  const sc = {id:uid(), name:'Scene 1'};
+  return {id:uid(), name, scenes:[sc], cues: starter ? copy(DEFAULTS).map(c => ({...c, scene:sc.id})) : []};
+}
+let book = null;
+try { book = JSON.parse(localStorage.getItem('odeum.shows')); } catch(e) {}
+if (!book || !Array.isArray(book.shows) || !book.shows.length){
+  // first run, or a cue list saved by an older version (kept under 'cues', never deleted)
+  let old = null; try { old = JSON.parse(localStorage.getItem('cues')); } catch(e) {}
+  const s = newShow('My show', !Array.isArray(old));
+  if (Array.isArray(old)) s.cues = old.map(c => ({...c, scene:s.scenes[0].id}));
+  book = {current:s.id, shows:[s]};
+}
+let show = book.shows.find(s => s.id === book.current) || book.shows[0];
+let cues = show.cues;
+const setCues = list => { show.cues = cues = list; };
+// every cue belongs to a scene of its show, and the list runs scene by scene
+function tidy(){
+  if (!show.scenes.length) show.scenes.push({id:uid(), name:'Scene 1'});
+  const order = new Map(show.scenes.map((sc,k) => [sc.id,k]));
+  cues.forEach(c => { if (!order.has(c.scene)) c.scene = show.scenes[0].id; });
+  const sorted = cues.map((c,k) => [c,k]).sort((a,b) => order.get(a[0].scene) - order.get(b[0].scene) || a[1] - b[1]).map(x => x[0]);
+  cues.splice(0, cues.length, ...sorted);
+}
+tidy();
 let preview = null, live = [], next = 0, apiReady = false, paused = false, duck = 1, duckTo = 1;
-const save = () => { try { localStorage.setItem('cues', JSON.stringify(cues)); } catch(e) {} if ($('creditBox').value) setTimeout(showCredits); };
+const save = () => { book.current = show.id; try { localStorage.setItem('odeum.shows', JSON.stringify(book)); } catch(e) {} if ($('creditBox').value) setTimeout(showCredits); };
 const say = t => { $('msg').textContent = t; };
 
 // live[i] holds the player for cues[i]: level = fade position (0..1)
@@ -177,8 +202,26 @@ function render(){
   panic();
   live.forEach(L => { if (L.p && L.p.onended) L.p.onended = null; });
   $('list').innerHTML = ''; live = []; next = 0;
+  tidy(); renderTabs();
+  const grids = {};
+  show.scenes.forEach((sc,k) => {
+    const sec = el('section',{className:'scene' + (sc.closed ? ' closed' : '')},$('list'));
+    const head = el('div',{className:'scenehead'},sec);
+    const n = cues.filter(c => c.scene === sc.id).length;
+    el('button',{className:'fold', title:'Show or hide this scene', textContent: sc.closed ? '\u25B8' : '\u25BE', onclick:e => { sc.closed = !sc.closed; sec.classList.toggle('closed', sc.closed); e.target.textContent = sc.closed ? '\u25B8' : '\u25BE'; save(); }},head);
+    el('span',{className:'scnum', textContent:'Scene ' + (k+1)},head);
+    el('input',{className:'scname', value:sc.name, onchange:e => { sc.name = e.target.value.trim() || 'Scene ' + (k+1); save(); fillScenes(); }},head);
+    el('span',{className:'sccount', textContent: n + (n === 1 ? ' cue' : ' cues')},head);
+    el('button',{className:'edit', textContent:'+ Add cue here', onclick:() => { $('sceneSel').value = sc.id; document.body.classList.remove('nopanel'); $('url').focus(); say('New cues go to ' + sc.name + '.'); }},head);
+    el('button',{className:'edit', textContent:'Clear scene', onclick:() => { if (n && confirm('Remove the ' + n + ' cues in "' + sc.name + '"? The scene stays.')){ setCues(cues.filter(c => c.scene !== sc.id)); save(); render(); } }},head);
+    el('button',{className:'edit danger', textContent:'Delete scene', onclick:() => { if (confirm('Delete "' + sc.name + '"' + (n ? ' and its ' + n + ' cues' : '') + '?')){ setCues(cues.filter(c => c.scene !== sc.id)); show.scenes = show.scenes.filter(x => x !== sc); save(); render(); } }},head);
+    grids[sc.id] = el('div',{className:'grid'},sec);
+    if (!n) el('div',{className:'empty', textContent:'No cues in this scene yet.'},grids[sc.id]);
+  });
+  el('button',{id:'addScenes', className:'edit', textContent:'+ Add scenes', onclick:addScenes},$('list'));
+  fillScenes();
   cues.forEach((c,i) => {
-    const box = el('div',{className:'cue ' + c.type},$('list'));
+    const box = el('div',{className:'cue ' + c.type},grids[c.scene]);
     const L = live[i] = {box, type:c.type, level:0, on:false, ready:false, p:null};
     const top = el('div',{className:'top'},box);
     el('span',{className:'num', textContent: i < 10 ? (i+1)%10 : ''},top);
@@ -233,8 +276,11 @@ function render(){
     }
     if (c.type !== 'synth') el('input',{className:'note', placeholder:'Credit (filled in automatically for known tracks)', value:c.creditLine || '', onchange:e => { c.creditLine = e.target.value.trim(); save(); }},ed);
     const r6 = el('div',{className:'row'},ed);
-    el('button',{textContent:'Move earlier', onclick:() => { if (i){ [cues[i-1],cues[i]] = [cues[i],cues[i-1]]; save(); render(); } }},r6);
-    el('button',{textContent:'Move later', onclick:() => { if (i < cues.length-1){ [cues[i+1],cues[i]] = [cues[i],cues[i+1]]; save(); render(); } }},r6);
+    el('button',{textContent:'Move earlier', onclick:() => { if (i && cues[i-1].scene === c.scene){ [cues[i-1],cues[i]] = [cues[i],cues[i-1]]; save(); render(); } }},r6);
+    el('button',{textContent:'Move later', onclick:() => { if (i < cues.length-1 && cues[i+1].scene === c.scene){ [cues[i+1],cues[i]] = [cues[i],cues[i+1]]; save(); render(); } }},r6);
+    const r7 = el('div',{className:'row'},ed); el('span',{textContent:'Scene'},r7);
+    const scSel = el('select',{onchange:e => { c.scene = e.target.value; save(); render(); }},r7);
+    show.scenes.forEach(sc => el('option',{value:sc.id, textContent:sc.name, selected:sc.id === c.scene},scSel));
     if (c.type === 'synth') media.textContent = 'Built-in sound: ' + c.src;
     else if (c.type === 'file'){
       media.textContent = c.src;
@@ -277,11 +323,47 @@ function makeYT(i){
 }
 window.onYouTubeIframeAPIReady = () => { apiReady = true; cues.forEach((c,i) => { if (c.type === 'yt') makeYT(i); }); };
 
-const add = c => { cues.push(c); save(); render(); };
+// new cues go to the scene picked in the Add panel
+const add = c => { c.scene = $('sceneSel').value || show.scenes[show.scenes.length-1].id; cues.push(c); save(); render(); };
+function fillScenes(){
+  const sel = $('sceneSel'), keep = sel.value; sel.innerHTML = '';
+  show.scenes.forEach(sc => el('option',{value:sc.id, textContent:sc.name},sel));
+  sel.value = show.scenes.some(sc => sc.id === keep) ? keep : show.scenes[show.scenes.length-1].id;
+}
+const names = text => String(text || '').split(/[,\n]/).map(x => x.trim()).filter(Boolean);
+function addScenes(){
+  const list = names(prompt('Names of the new scenes (separate several with commas):', 'Scene ' + (show.scenes.length+1)));
+  if (!list.length) return;
+  list.forEach(name => show.scenes.push({id:uid(), name}));
+  $('sceneSel').value = ''; save(); render(); $('sceneSel').value = show.scenes[show.scenes.length-1].id;
+}
+function renderTabs(){
+  const bar = $('shows'); bar.innerHTML = '';
+  el('span',{className:'tabs-label', textContent:'Shows'},bar);
+  book.shows.forEach(s => el('button',{className:'tab' + (s === show ? ' active' : ''), textContent:s.name + ' (' + s.cues.length + ')', onclick:() => openShow(s)},bar));
+  el('button',{className:'edit', textContent:'+ New shows', onclick:newShows},bar);
+  el('button',{className:'edit', textContent:'Rename', onclick:() => { const n = prompt('New name for this show:', show.name); if (n && n.trim()){ show.name = n.trim(); save(); renderTabs(); } }},bar);
+  el('button',{className:'edit danger', textContent:'Delete show', onclick:deleteShow},bar);
+}
+// switching shows stops whatever is playing
+function openShow(s){ if (s === show) return; panic(); show = s; cues = s.cues; save(); render(); say('Opened ' + s.name + '.'); }
+function newShows(){
+  const list = names(prompt('Names of the new shows (separate several with commas):', ''));
+  if (!list.length) return;
+  const made = list.map(n => newShow(n, false));
+  book.shows.push(...made); panic(); show = made[0]; cues = show.cues; save(); render();
+  say(made.length === 1 ? 'Created ' + made[0].name + '.' : 'Created ' + made.length + ' shows.');
+}
+function deleteShow(){
+  if (!confirm('Delete the show "' + show.name + '" with its ' + show.scenes.length + ' scenes and ' + cues.length + ' cues? Export it first if you want to keep it.')) return;
+  panic(); book.shows = book.shows.filter(s => s !== show);
+  if (!book.shows.length) book.shows.push(newShow('My show', false));
+  show = book.shows[0]; cues = show.cues; save(); render();
+}
 $('go').onclick = go;
 $('panel').onclick = () => document.body.classList.toggle('nopanel');
 $('pause').onclick = togglePause; $('duck').onclick = toggleDuck; $('panic').onclick = panic;
-$('show').onchange = e => { document.body.classList.toggle('show', e.target.checked); document.querySelectorAll('.name,.note').forEach(x => x.readOnly = e.target.checked); e.target.blur(); };
+$('show').onchange = e => { document.body.classList.toggle('show', e.target.checked); document.querySelectorAll('.name,.note,.scname').forEach(x => x.readOnly = e.target.checked); e.target.blur(); };
 $('upload').onchange = async e => {
   for (const f of e.target.files){
     say('Adding ' + f.name + '...');
@@ -313,15 +395,36 @@ $('addYT').onclick = () => {
 };
 $('addSynth').onclick = () => add({type:'synth', name:$('synth').value, src:$('synth').value, loop:true, vol:70, fin:3, fout:4});
 $('addFile').onclick = () => $('files').value ? add({type:'file', name:$('files').value, src:$('files').value, loop:true, vol:70, fin:3, fout:4}) : say('No files in the sounds folder yet.');
-$('save').onclick = () => { const a = el('a',{href:URL.createObjectURL(new Blob([JSON.stringify(cues,null,1)])), download:'cues.json'}); a.click(); };
+const download = (data, name) => el('a',{href:URL.createObjectURL(new Blob([JSON.stringify(data,null,1)])), download:name}).click();
+const fileName = n => (String(n).replace(/[^\w\- ]+/g,'').trim() || 'show') + '.json';
+$('save').onclick = () => download({odeum:'show', name:show.name, scenes:show.scenes, cues}, fileName(show.name));
+$('saveAll').onclick = () => download({odeum:'shows', shows:book.shows}, 'odeum-all-shows.json');
+const goodCues = list => Array.isArray(list) && list.every(c => c && ['yt','file','synth'].includes(c.type) && (c.type !== 'synth' || SYNTHS[c.src]));
+// import makes new shows and never overwrites one: a plain cue array (older format), one show, or all shows
+function importShow(data, fallbackName){
+  if (Array.isArray(data)){ if (!goodCues(data)) throw 0; const s = newShow(fallbackName, false); s.cues = copy(data); return [s]; }
+  if (data && data.odeum === 'shows' && Array.isArray(data.shows)) return data.shows.flatMap(x => importShow(x, x.name || fallbackName));
+  if (data && goodCues(data.cues)){
+    const s = {id:uid(), name:String(data.name || fallbackName), scenes:[], cues:copy(data.cues)};
+    const ids = new Map();
+    (Array.isArray(data.scenes) ? data.scenes : []).forEach(sc => { const id = uid(); ids.set(sc.id, id); s.scenes.push({id, name:String(sc.name || 'Scene')}); });
+    if (!s.scenes.length) s.scenes.push({id:uid(), name:'Scene 1'});
+    s.cues.forEach(c => { c.scene = ids.get(c.scene) || s.scenes[0].id; });
+    return [s];
+  }
+  throw 0;
+}
 $('load').onchange = async e => {
-  try { const data = JSON.parse(await e.target.files[0].text());
-    if (!data.every(c => ['yt','file','synth'].includes(c.type) && (c.type !== 'synth' || SYNTHS[c.src]))) throw 0;
-    live.forEach((L,i) => halt(i)); cues = data; save(); render();
+  const f = e.target.files[0]; e.target.value = '';
+  try {
+    const made = importShow(JSON.parse(await f.text()), f.name.replace(/\.json$/i,''));
+    if (!made.length) throw 0;
+    panic(); book.shows.push(...made); show = made[0]; cues = show.cues; save(); render();
+    say('Imported ' + (made.length === 1 ? made[0].name : made.length + ' shows') + '.');
   } catch(err){ say('That file is not a cue list.'); }
 };
-$('clear').onclick = () => { if (cues.length && confirm('Remove all ' + cues.length + ' cues? Export the cue list first if you want to keep it.')){ live.forEach((L,i) => halt(i)); cues = []; save(); render(); } };
-$('reset').onclick = () => { if (confirm('Replace the current list with the starter cues?')){ live.forEach((L,i) => halt(i)); cues = copy(DEFAULTS); save(); render(); } };
+$('clear').onclick = () => { if (cues.length && confirm('Remove all ' + cues.length + ' cues from "' + show.name + '"? Export the cue list first if you want to keep it.')){ panic(); setCues([]); save(); render(); } };
+$('reset').onclick = () => { if (confirm('Replace the cues of "' + show.name + '" with the starter cues?')){ panic(); setCues(copy(DEFAULTS).map(c => ({...c, scene:show.scenes[0].id}))); save(); render(); } };
 render();
 
 // ---------- music library: catalog from incompetech.com, CC BY 4.0 ----------
@@ -367,7 +470,7 @@ function listLibrary(){
   el('div',{className:'libh', textContent:'Kevin MacLeod: ' + shown.length + ' tracks' + (shown.length > 40 ? ' (best 40 shown)' : '')},$('libList'));
   shown.slice(0,40).forEach(t => libRow($('libList'), t.title, (t.length || '').replace(/^00:/,'') + '  ' + (t.feel || ''), BASE + encodeURIComponent(t.filename), async () => {
     if (!await getTrack(t)) return false;
-    cues.push({type:'file', name:t.title, src:t.filename, loop:true, vol:70, fin:3, fout:4, credit:t.title}); save(); render(); return true;
+    add({type:'file', name:t.title, src:t.filename, loop:true, vol:70, fin:3, fout:4, credit:t.title}); return true;
   }, 'CC BY'));
   libSay('');
   el('div',{className:'libh', id:'ovHead', textContent: words.length ? 'Openverse: searching...' : 'Openverse: type a search to look through hundreds of thousands of free tracks'},$('libList'));
@@ -392,7 +495,7 @@ async function searchOpenverse(q){
       if (!r || !r.ok) return false;
       const name = await r.json();
       if (![...$('files').options].some(o => o.textContent === name)) el('option',{textContent:name},$('files'));
-      cues.push({type:'file', name:t.title || name, src:name, loop:true, vol:70, fin:3, fout:4, creditLine:t.attribution}); save(); render(); return true;
+      add({type:'file', name:t.title || name, src:name, loop:true, vol:70, fin:3, fout:4, creditLine:t.attribution}); return true;
     }, (t.license || '').toUpperCase().replace('CC0','CC0').replace(/^(BY|SAMPLING)/,'CC $1') );
   });
 }

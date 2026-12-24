@@ -24,7 +24,15 @@ input[type=number]{width:64px;font-family:var(--mono)}
 #msg{color:var(--warn);font-weight:600}
 #layout{display:grid;grid-template-columns:1fr 410px;gap:16px;align-items:start;margin-top:14px}
 body.nopanel #layout,body.show #layout{grid-template-columns:1fr}body.nopanel #adder,body.show #adder,body.show #panel{display:none}
-#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;align-items:start}
+#list{min-width:0}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;align-items:start}
+#shows{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 0 0}
+.tabs-label{font:700 11px var(--ui);letter-spacing:.14em;text-transform:uppercase;color:var(--tdim);margin-right:4px}
+.tab{background:var(--frame);border-radius:20px;padding:6px 14px}.tab.active{background:linear-gradient(135deg,var(--pink),var(--deep));color:#fff;font-weight:700;box-shadow:0 2px 12px rgba(255,20,147,.35)}
+.scene{margin-bottom:18px}.scenehead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;margin-bottom:8px;border-bottom:2px solid var(--faint)}
+.scnum{font:800 12px var(--mono);color:var(--pink);letter-spacing:.08em;text-transform:uppercase}
+.scname{font-weight:700;font-size:18px;background:transparent;min-width:120px;flex:0 1 320px}.scname:hover{background:var(--frame)}
+.sccount{color:var(--tdim);font-size:13px;margin-right:auto}.fold{background:transparent;padding:2px 8px;font-size:16px}
+.scene.closed .grid{display:none}.empty{color:var(--tdim);font-style:italic;padding:6px 2px}#addScenes{margin:4px 0 20px}
 .cue{--acc:var(--pink);position:relative;display:flex;flex-direction:column;gap:8px;background:var(--panel);border:1px solid var(--faint);border-radius:12px;padding:12px 12px 10px;overflow:hidden;transition:transform .15s,box-shadow .2s,border-color .2s}
 .cue::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--acc)}
 .cue.yt{--acc:linear-gradient(90deg,var(--pink),var(--deep))}.cue.file{--acc:var(--warn)}.cue.synth{--acc:linear-gradient(90deg,#b26bff,var(--pink))}
@@ -66,8 +74,10 @@ details[open] summary{color:var(--pink)}body.show .edit{display:none}
 </style></head><body>
 <header><button id="go">GO (Space)</button><button id="stop">Fade all out (Esc)</button><button id="pause">Pause (P)</button><button id="duck">Duck (D)</button><button id="panic">Panic stop (Shift+Esc)</button><label><input type="checkbox" id="show"> Show mode</label><button id="panel">Add / Library</button>
 <label>Master <input type="range" id="master" min="0" max="100" value="90"></label><span id="msg"></span></header>
+<nav id="shows"></nav>
 <div id="layout"><main id="list"></main>
 <aside id="adder"><h3>Add a cue</h3>
+<div class="row"><span>Add to</span><select id="sceneSel"></select></div>
 <div class="row"><input id="url" placeholder="Paste a YouTube link" size="30"><button id="addYT">Add YouTube</button></div>
 <div class="row"><label>Add music from your computer <input type="file" id="upload" accept="audio/*" multiple></label></div>
 <div class="row"><select id="synth"></select><button id="addSynth">Add built-in sound</button></div>
@@ -77,7 +87,7 @@ details[open] summary{color:var(--pink)}body.show .edit{display:none}
 <div class="row"><label><input type="checkbox" id="libPaid" checked> Only music allowed for paid shows (no NonCommercial licences)</label></div>
 <div class="row"><button id="libAll">Download these for offline use (up to 100)</button><button id="libStop">Stop preview / download</button></div>
 <div id="libStatus"></div><div id="libList"></div>
-<h3>Cue list</h3><div class="row"><button id="save">Export cue list</button><label>Import <input type="file" id="load" accept=".json"></label><button id="reset">Reset to starter cues</button><button id="clear" class="danger">Clear all cues</button></div>
+<h3>Cue list</h3><div class="row"><button id="save">Export this show</button><button id="saveAll">Export all shows</button><label>Import <input type="file" id="load" accept=".json"></label><button id="reset">Reset to starter cues</button><button id="clear" class="danger">Clear all cues in this show</button></div>
 <h3>Music credits</h3><div class="row"><button id="credits">Show credits</button><button id="creditSave">Download credits file</button></div><textarea id="creditBox" readonly rows="8"></textarea>
 </aside></div>
 <script src="app.js"></script><script src="https://www.youtube.com/iframe_api"></script></body></html>
