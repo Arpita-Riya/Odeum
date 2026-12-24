@@ -26,7 +26,8 @@ HOSTS = ('localhost:8765', '127.0.0.1:8765')
 class Handler(http.server.SimpleHTTPRequestHandler):
     def allowed(self):
         # a wrong Host means a DNS-rebinding page, and dot paths (.git) stay private
-        if self.headers.get('Host') not in HOSTS or '/.' in self.path:
+        rel = os.path.relpath(self.translate_path(self.path), HERE)
+        if self.headers.get('Host') not in HOSTS or any(x.startswith('.') and x != '.' for x in rel.split(os.sep)):
             self.send_error(403)
             return False
         return True
