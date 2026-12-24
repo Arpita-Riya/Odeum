@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin"><title>Odeum</title>
+<style>
+body{font:15px system-ui,sans-serif;background:#14161a;color:#e8e8e8;margin:0 auto;max-width:980px;padding:0 14px 60px}
+header{position:sticky;top:0;background:#14161a;padding:10px 0;z-index:2;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button,select,input,textarea{font:inherit;background:#262a31;color:inherit;border:1px solid #444;border-radius:6px;padding:6px 10px}
+button{cursor:pointer}#go{background:#1f7a43;font-weight:700;padding:10px 28px}#stop{background:#8a2b2b}
+.cue{display:grid;grid-template-columns:220px 1fr;gap:12px;background:#1d2026;border:2px solid #2a2e36;border-radius:10px;padding:10px;margin:8px 0}
+.cue.next{border-color:#d9a520}.cue.on{border-color:#2ecc71}
+.media{width:220px;height:200px;display:flex;align-items:center;justify-content:center;text-align:center;color:#999}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+input[type=number]{width:62px}input[type=range]{padding:0;width:200px}.name{width:min(100%,420px)}.note{width:min(100%,420px)}.time{font-variant-numeric:tabular-nums;color:#d9a520}
+.on-btn{background:#d9a520;color:#000}body.show .edit,body.show #adder{display:none}
+@media(max-width:640px){.cue{grid-template-columns:1fr}}
+</style></head><body>
+<header><button id="go">GO (Space)</button><button id="stop">Fade all out (Esc)</button><button id="pause">Pause (P)</button><button id="duck">Duck (D)</button><button id="panic">Panic stop (Shift+Esc)</button><label><input type="checkbox" id="show"> Show mode</label>
+<label>Master <input type="range" id="master" min="0" max="100" value="90"></label><span id="msg"></span></header>
+<div id="list"></div>
+<div id="adder"><h3>Music library (Kevin MacLeod, incompetech.com)</h3>
+<div class="row"><button id="libOpen">Open library</button><input id="libSearch" placeholder="Search: title, mood, instrument" size="30"><select id="libMood"><option value="">All moods</option></select></div>
+<div class="row"><button id="libAll">Download these for offline use (up to 100)</button><button id="libStop">Stop preview / download</button><button id="credits">Show credits</button></div>
+<div id="libStatus"></div><div id="libList"></div>
+<h3>Add a cue</h3><div class="row"><label>Add music from your computer <input type="file" id="upload" accept="audio/*" multiple></label></div><div class="row"><input id="url" placeholder="Paste a YouTube link" size="36"><button id="addYT">Add YouTube</button></div>
+<div class="row"><select id="synth"></select><button id="addSynth">Add built-in sound</button></div>
+<div class="row"><select id="files"></select><button id="addFile">Add file from sounds folder</button></div>
+<div class="row"><button id="save">Export cue list</button><label>Import <input type="file" id="load" accept=".json"></label><button id="reset">Reset to starter cues</button></div>
+</div><h3>Music credits</h3><textarea id="creditBox" readonly rows="8" style="width:100%"></textarea><div class="row"><button id="creditSave">Download credits file</button></div>
+<script src="app.js"></script><script src="https://www.youtube.com/iframe_api"></script></body></html>
