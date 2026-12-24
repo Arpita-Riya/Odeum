@@ -11,6 +11,7 @@ A lightweight sound cue player for theatre, built for Linux. It runs locally in 
 - **Cue list with one-key playback:** press Space to fade out the current cue and fade in the next
 - **Fades and loops:** set fade in, fade out, delay, start and stop times per cue
 - **Live control:** volume, gradual Softer/Stronger, pause, duck under dialogue, panic stop
+- **Intensity and speed:** an Intensity slider for built-in moods and audio files, and a Speed slider for YouTube cues
 - **Layering:** play sound effects over music, or chain cues automatically
 - **Three kinds of source:** YouTube links, your own audio files, and 13 synthesized mood beds
 - **Music library:** search Kevin MacLeod's catalog at [incompetech.com](https://incompetech.com) and Creative Commons music on [Openverse](https://openverse.org), preview, and save tracks for offline use
@@ -43,13 +44,22 @@ The app window keeps its own storage, so export your shows from the browser and 
 
 ## Shows and scenes
 
-Each show (one per play) has its own cue list, split into scenes. Use the tabs under the toolbar to switch shows; switching stops whatever is playing.
+Each show (one per play) has its own cue list, split into scenes. Use the tabs under the toolbar to switch shows. Switching stops whatever is playing, so Odeum asks first if music is on.
 
 - **+ New shows** and **+ Add scenes** accept several names at once, separated by commas.
 - **+ Add cue here** on a scene sends new cues to that scene. You can also move a cue to another scene in its Settings.
 - **Clear scene** removes a scene's cues; **Delete scene** removes the scene and its cues; **Clear all cues in this show** empties the show.
 - **GO** runs through all scenes in order.
 - **Export this show** or **Export all shows** saves a file. **Import** always adds new shows and never overwrites one. It also accepts cue lists exported by older versions.
+
+## Music library
+
+Type in the library search box to search two sources at once:
+
+- **Kevin MacLeod** (incompetech.com, about 1,400 tracks): results are ranked, with title matches first. If no track matches every word, the closest matches are shown.
+- **Openverse**: hundreds of thousands of Creative Commons tracks from Jamendo, Freesound, Wikimedia and others. Openverse returns up to 20 results per search without an account, and may pause briefly if you search very often.
+
+Each result shows its licence. **Only music allowed for paid shows** (on by default) hides NonCommercial licences. **Add as cue** downloads the track into `sounds/` so it plays offline, and fills in its credit line.
 
 ## Keyboard shortcuts
 
@@ -69,9 +79,10 @@ Each show (one per play) has its own cue list, split into scenes. Use the tabs u
 ## Before a performance
 
 - YouTube cues need an internet connection and may show adverts. Local files are more reliable.
-- Intensity changes tone and pace for built-in moods only. For other sources, use volume.
+- YouTube cues have no Intensity: the browser does not let a page change the sound of an embedded YouTube player. Use volume and Speed, or download the track as a file.
+- Adding, removing or moving a cue stops playback, so prepare the cue list before the show.
 - Do a full run-through on the machine and speakers you will use.
 
 ## Music rights
 
-This repository contains no recordings. You are responsible for having permission to play the music you add. Library tracks are offered under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and require credit to Kevin MacLeod.
+This repository contains no recordings. You are responsible for having permission to play the music you add. Kevin MacLeod's tracks are offered under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and require credit. Openverse tracks carry their own licences; check each one and use the generated credits.
