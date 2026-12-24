@@ -6,13 +6,14 @@ A lightweight sound cue player for theatre, built for Linux. It runs locally in 
 
 ## Features
 
+- **Shows and scenes:** keep a separate cue list for each play, split into scenes; create several shows or scenes at once
 - **One button per cue:** press a cue's Play button to fade out whatever is playing and fade it in; press it again to fade it out
 - **Cue list with one-key playback:** press Space to fade out the current cue and fade in the next
 - **Fades and loops:** set fade in, fade out, delay, start and stop times per cue
 - **Live control:** volume, gradual Softer/Stronger, pause, duck under dialogue, panic stop
 - **Layering:** play sound effects over music, or chain cues automatically
 - **Three kinds of source:** YouTube links, your own audio files, and 13 synthesized mood beds
-- **Music library:** search Kevin MacLeod's catalog at [incompetech.com](https://incompetech.com), preview, and save tracks for offline use
+- **Music library:** search Kevin MacLeod's catalog at [incompetech.com](https://incompetech.com) and Creative Commons music on [Openverse](https://openverse.org), preview, and save tracks for offline use
 - **Credits:** generates a text file for your programme or poster
 - **Show mode:** hides editing controls and the side panel during a performance
 
@@ -27,6 +28,28 @@ python3 start.py
 The app opens at `http://localhost:8765`. Do not open `index.html` directly, because YouTube will not play from a local file.
 
 If a cue is silent, allow autoplay with sound for `localhost` in your browser.
+
+### Desktop app
+
+To open Odeum in its own window from your application menu (needs Chrome, Chromium, Brave or Edge):
+
+```bash
+sh app/install.sh            # add Odeum to the menu
+app/odeum                    # or start it directly
+sh app/install.sh --remove   # take it out of the menu
+```
+
+The app window keeps its own storage, so export your shows from the browser and import them in the app.
+
+## Shows and scenes
+
+Each show (one per play) has its own cue list, split into scenes. Use the tabs under the toolbar to switch shows; switching stops whatever is playing.
+
+- **+ New shows** and **+ Add scenes** accept several names at once, separated by commas.
+- **+ Add cue here** on a scene sends new cues to that scene. You can also move a cue to another scene in its Settings.
+- **Clear scene** removes a scene's cues; **Delete scene** removes the scene and its cues; **Clear all cues in this show** empties the show.
+- **GO** runs through all scenes in order.
+- **Export this show** or **Export all shows** saves a file. **Import** always adds new shows and never overwrites one. It also accepts cue lists exported by older versions.
 
 ## Keyboard shortcuts
 
