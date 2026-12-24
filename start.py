@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Start Odeum: python3 start.py  (Ctrl+C to quit)"""
-import http.server, json, os, webbrowser, functools, urllib.parse, urllib.request
+import http.server, json, os, re, sys, webbrowser, functools, urllib.parse, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUDIO = ('.mp3', '.ogg', '.wav', '.flac', '.m4a', '.opus')
 
@@ -22,6 +22,31 @@ def catalog():
         return json.load(f)
 
 HOSTS = ('localhost:8765', '127.0.0.1:8765')
+
+OPENVERSE = 'https://api.openverse.org/v1/audio/'
+
+def openverse_track(track_id):
+    """Save an Openverse track into sounds/ and return its file name. Only ids are accepted, never URLs."""
+    if not re.fullmatch(r'[0-9a-f-]{36}', track_id):
+        raise ValueError('bad id')
+    info = json.loads(download(OPENVERSE + track_id + '/'))
+    url = info.get('url') or ''
+    if not url.startswith('https://'):
+        raise ValueError('bad url')
+    ext = '.' + (info.get('filetype') or os.path.splitext(urllib.parse.urlparse(url).path)[1].lstrip('.') or 'mp3').lower()
+    if ext not in AUDIO:
+        ext = '.mp3'
+    title = re.sub(r'[^\w\- ]+', '', info.get('title') or 'track').strip()[:60] or 'track'
+    name = f'{title} [{track_id[:8]}]{ext}'
+    path = os.path.join(HERE, 'sounds', name)
+    if not os.path.exists(path):
+        data = download(url)
+        if len(data) > 200_000_000:
+            raise ValueError('too big')
+        with open(path + '.part', 'wb') as f:
+            f.write(data)
+        os.replace(path + '.part', path)
+    return name
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def allowed(self):
@@ -63,6 +88,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self.reply(catalog())
             except (OSError, ValueError):
                 return self.send_error(502)
+        if self.path.startswith('/ovsearch?'):
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            # 20 is the most Openverse allows without a key
+            params = {'q': query.get('q', [''])[0][:200], 'page_size': '20'}
+            if query.get('paid'):
+                params['license_type'] = 'commercial'
+            try:
+                return self.reply(json.loads(download(OPENVERSE + '?' + urllib.parse.urlencode(params))))
+            except (OSError, ValueError):
+                return self.send_error(502)
         if self.path == '/sounds.json':
             names = sorted(f for f in os.listdir(os.path.join(HERE, 'sounds')) if f.lower().endswith(AUDIO))
             body = json.dumps(names).encode()
@@ -77,6 +112,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # the custom header and Host check stop other websites from uploading here
         if not self.allowed():
             return
+        if self.path == '/ovtrack':
+            try:
+                return self.reply(openverse_track(self.headers.get('X-Openverse-Id', '')))
+            except (OSError, ValueError):
+                return self.send_error(502)
         if self.path == '/track':
             if not self.headers.get('X-Filename'):
                 return self.send_error(400)
@@ -104,7 +144,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 8765), functools.partial(Handler, directory=HERE))
 url = 'http://localhost:8765/'
 print('Odeum is running at', url, '- press Ctrl+C to quit')
-webbrowser.open(url)
+if '--no-browser' not in sys.argv:
+    webbrowser.open(url)
 try:
     server.serve_forever()
 except KeyboardInterrupt:
