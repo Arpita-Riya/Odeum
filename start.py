@@ -21,7 +21,15 @@ def catalog():
     with open(path, encoding='utf-8-sig') as f:
         return json.load(f)
 
+HOSTS = ('localhost:8765', '127.0.0.1:8765')
+
 class Handler(http.server.SimpleHTTPRequestHandler):
+    def allowed(self):
+        # a wrong Host means a DNS-rebinding page, and dot paths (.git) stay private
+        if self.headers.get('Host') not in HOSTS or '/.' in self.path:
+            self.send_error(403)
+            return False
+        return True
     def reply(self, value):
         body = json.dumps(value).encode()
         self.send_response(200)
@@ -43,7 +51,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except (OSError, ValueError):
             return self.send_error(502)
         self.reply(name)
+    def do_HEAD(self):
+        if self.allowed():
+            super().do_HEAD()
     def do_GET(self):
+        if not self.allowed():
+            return
         if self.path == '/catalog':
             try:
                 return self.reply(catalog())
@@ -61,13 +74,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             super().do_GET()
     def do_POST(self):
         # the custom header and Host check stop other websites from uploading here
+        if not self.allowed():
+            return
         if self.path == '/track':
-            if self.headers.get('Host') != 'localhost:8765' or not self.headers.get('X-Filename'):
+            if not self.headers.get('X-Filename'):
                 return self.send_error(400)
             return self.get_track()
         name = os.path.basename(urllib.parse.unquote(self.headers.get('X-Filename', '')))
         size = int(self.headers.get('Content-Length', 0))
-        if (self.headers.get('Host') != 'localhost:8765' or not name.lower().endswith(AUDIO)
+        if (not name.lower().endswith(AUDIO)
                 or name.startswith('.') or not 0 < size < 300_000_000):
             return self.send_error(400)
         path = os.path.join(HERE, 'sounds', name)
